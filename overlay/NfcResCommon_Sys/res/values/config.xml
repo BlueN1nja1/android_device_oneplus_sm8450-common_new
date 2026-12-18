@@ -6,4 +6,8 @@
     <bool name="enable_reader_option_support">true</bool>
     <!-- Enable EUICC support for offhost card emulation -->
     <bool name="enable_euicc_support">true</bool>
+    <!-- Enable Secure NFC ("Require device unlock") support -->
+    <bool name="enable_secure_nfc_support">true</bool>
+    <!-- Default Secure NFC to ON (matches Pixel default on fresh setup) -->
+    <bool name="secure_nfc_default">true</bool>
 </resources>

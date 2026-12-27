@@ -25,67 +25,105 @@ using android::base::Trim;
 namespace {
 
     constexpr const char* kPartitionPrefixes[] = {
-        "", "bootimage.", "system.", "system_ext.", "product.", "vendor.", "odm.", "vendor_dlkm.", "system_dlkm."
+        "", "bootimage.", "system.", "system_ext.", "product.",
+        "vendor.", "odm.", "vendor_dlkm.", "system_dlkm."
     };
 
-    constexpr const char* kBaseFingerprint =
-    "OnePlus/NE2213/OP516FL1:16/BP2A.250605.015/S.3c11fd8-181a3a9-17c6449:user/release-keys";
+    struct VariantProps {
+        const char* region;
+        const char* model;
+        const char* name;
+        const char* device;
+        const char* fingerprint;
+        const char* description;
+    };
 
-        void OverrideProperty(const char* name, const char* value) {
-            size_t valuelen = strlen(value);
+    constexpr VariantProps kVariantNE2211 = {
+        "IN",
+        "NE2211",
+        "NE2211",
+        "OP516FL1",
+        "OnePlus/NE2211/OP516FL1:16/BP2A.250605.015/S.3c11fd8-181a3a9-17c6449:user/release-keys",
+        "NE2211-user 16 BP2A.250605.015 S.3c11fd8-181a3a9-17c6449 release-keys",
+    };
 
-            prop_info* pi = (prop_info*)__system_property_find(name);
-            if (pi != nullptr) {
-                __system_property_update(pi, value, valuelen);
-            } else {
-                __system_property_add(name, strlen(name), value, valuelen);
-            }
+    constexpr VariantProps kVariantNE2213 = {
+        "EU",
+        "NE2213",
+        "NE2213",
+        "OP516FL1",
+        "OnePlus/NE2213/OP516FL1:16/BP2A.250605.015/S.3c11fd8-181a3a9-17c6449:user/release-keys",
+        "NE2213-user 16 BP2A.250605.015 S.3c11fd8-181a3a9-17c6449 release-keys",
+    };
+
+    [[maybe_unused]] constexpr VariantProps kVariantNE2213EEA = {
+        "EU",
+        "NE2213",
+        "NE2213EEA",
+        "OP516FL1",
+        "OnePlus/NE2213EEA/OP516FL1:16/BP2A.250605.015/S.3c11fd8-181a3a9-17c6449:user/release-keys",
+        "NE2213EEA-user 16 BP2A.250605.015 S.3c11fd8-181a3a9-17c6449 release-keys",
+    };
+
+    constexpr VariantProps kVariantNE2215 = {
+        "NA",
+        "NE2215",
+        "NE2215",
+        "OP516FL1",
+        "OnePlus/NE2215/OP516FL1:15/AP3A.240617.008/S.20cabba_1-1:user/release-keys",
+        "NE2215-user 15 AP3A.240617.008 S.20cabba_1-1 release-keys",
+    };
+
+    constexpr VariantProps kVariantNE2217 = {
+        "NA",
+        "NE2217",
+        "NE2217",
+        "OP516FL1",
+        "OnePlus/NE2217/OP516FL1:15/AP3A.240617.008/S.22bc4ef_774b-3c4:user/release-keys",
+        "NE2217-user 15 AP3A.240617.008 S.22bc4ef_774b-3c4 release-keys",
+    };
+
+    void OverrideProperty(const char* name, const char* value) {
+        size_t valuelen = strlen(value);
+
+        prop_info* pi = (prop_info*)__system_property_find(name);
+        if (pi != nullptr) {
+            __system_property_update(pi, value, valuelen);
+        } else {
+            __system_property_add(name, strlen(name), value, valuelen);
         }
+    }
 
-        void SetModelAndFingerprint(const std::string& model, const std::string& region) {
-            // 1. Set ro.boot.hardware.revision in case any .rc script checks it
-            OverrideProperty("ro.boot.hardware.revision", region.c_str());
+    void ApplyVariant(const VariantProps& v, const char* region_override = nullptr) {
+        OverrideProperty("ro.boot.hardware.revision",
+                         region_override != nullptr ? region_override : v.region);
+        OverrideProperty("ro.build.description", v.description);
 
-            // 2. Set ro.product.<partition>.model and ro.product.<partition>.name
-            for (const char* prefix : kPartitionPrefixes) {
-                std::string model_prop = std::string("ro.product.") + prefix + "model";
-                std::string name_prop = std::string("ro.product.") + prefix + "name";
-                OverrideProperty(model_prop.c_str(), model.c_str());
-                OverrideProperty(name_prop.c_str(), model.c_str());
-            }
-
-            // 3. Build and set the dynamic fingerprint (OnePlus/<model>/...)
-            std::string fp = GetProperty("ro.build.fingerprint", "");
-            if (fp.empty()) {
-                fp = kBaseFingerprint;
-            }
-            size_t pos = fp.find("NE221");
-            if (pos != std::string::npos && pos + 6 <= fp.size()) {
-                fp.replace(pos, 6, model);
-            }
-            for (const char* prefix : kPartitionPrefixes) {
-                std::string fp_prop = std::string("ro.") + prefix + "build.fingerprint";
-                OverrideProperty(fp_prop.c_str(), fp.c_str());
-            }
+        for (const char* prefix : kPartitionPrefixes) {
+            OverrideProperty((std::string("ro.product.") + prefix + "model").c_str(), v.model);
+            OverrideProperty((std::string("ro.product.") + prefix + "name").c_str(), v.name);
+            OverrideProperty((std::string("ro.product.") + prefix + "device").c_str(), v.device);
+            OverrideProperty((std::string("ro.") + prefix + "build.fingerprint").c_str(), v.fingerprint);
         }
+    }
 
-        int GetOperatorOrRfVersion() {
-            int val = 0;
-            std::string buf;
+    int GetOperatorOrRfVersion() {
+        int val = 0;
+        std::string buf;
 
-            if (ParseInt(Trim(GetProperty("ro.boot.rf_version", "")), &val) && val > 0) {
-                return val;
+        if (ParseInt(Trim(GetProperty("ro.boot.rf_version", "")), &val) && val > 0) {
+            return val;
+        }
+        if (ReadFileToString("/proc/oplusVersion/operatorName", &buf) &&
+            ParseInt(Trim(buf), &val) && val > 0) {
+            return val;
             }
-            if (ReadFileToString("/proc/oplusVersion/operatorName", &buf) &&
+            if (ReadFileToString("/proc/oplusVersion/modemType", &buf) &&
                 ParseInt(Trim(buf), &val) && val > 0) {
                 return val;
                 }
-                if (ReadFileToString("/proc/oplusVersion/modemType", &buf) &&
-                    ParseInt(Trim(buf), &val) && val > 0) {
-                    return val;
-                    }
-                    return 0;
-        }
+                return 0;
+    }
 
 }  // anonymous namespace
 
@@ -113,25 +151,25 @@ void vendor_process_bootenv() {
         std::string multisim = Trim(GetProperty("ro.boot.radio.multisim.config", ""));
 
         switch (prj_hex) {
-            case 0x20846:  // China
-                SetModelAndFingerprint("NE2210", "CN");
+            case 0x20846:  // China (use GMS-certified Global NE2213 props, keep CN hw rev)
+                ApplyVariant(kVariantNE2213, "CN");
                 break;
             case 0x2084A:  // T-Mobile NA
-                SetModelAndFingerprint("NE2217", "NA");
+                ApplyVariant(kVariantNE2217);
                 break;
-            case 0x20847:  // Shared by IN (NE2211), EU (NE2213), and NA (NE2215)
+            case 0x20847:  // Shared by IN (NE2211), EU/GLO (NE2213), and NA (NE2215)
                 if (op_ver == 3 || op_ver == 22 || op_ver == 32 || multisim == "ssss") {
-                    SetModelAndFingerprint("NE2215", "NA");
+                    ApplyVariant(kVariantNE2215);
                 } else if (op_ver == 4 || op_ver == 13) {
-                    SetModelAndFingerprint("NE2211", "IN");
+                    ApplyVariant(kVariantNE2211);
                 } else {
-                    SetModelAndFingerprint("NE2213", "EU");
+                    ApplyVariant(kVariantNE2213);
                 }
                 break;
             default:
                 // Fallback if ro.boot.prjname wasn't populated yet on wly
                 if (multisim == "ssss") {
-                    SetModelAndFingerprint("NE2215", "NA");
+                    ApplyVariant(kVariantNE2215);
                 } else {
                     LOG(ERROR) << "Unexpected project: " << prj_str << " (op_ver=" << op_ver << ")";
                 }
